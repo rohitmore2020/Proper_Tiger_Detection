@@ -57,6 +57,18 @@ class ReIdentificationEngine:
                 "color_hists": {k: v.cpu() for k, v in self.gallery_color_hists.items()},
             },
             self.cache_path,
+        ) 
+
+    def _save_cache(self, detector_mode: str):
+        """Persists cropped gallery embeddings and color histograms to disk."""
+        torch.save(
+            {
+                "detector_mode": detector_mode,
+                "identities": self.gallery_info,
+                "embeddings": {k: v.cpu() for k, v in self.gallery_embeddings.items()},
+                "color_hists": {k: v.cpu() for k, v in self.gallery_color_hists.items()},
+            },
+            self.cache_path,
         )
 
     def _load_gallery(self):
@@ -203,6 +215,52 @@ class ReIdentificationEngine:
             "name": tiger_name,
             "reference_image": ref_filename,
             "image_count": 1,
+        }
+
+    def add_image_to_tiger(self, tiger_id: str, crop_image: Image.Image) -> Dict:
+        """Appends a new reference photo to an existing tiger identity."""
+        if tiger_id not in self.gallery_info:
+            raise KeyError(f"Unknown tiger_id: {tiger_id}")
+
+        existing = self.gallery_info[tiger_id].get("gallery_images", [])
+        idx = len(existing) + 1
+        ref_filename = f"ref_{tiger_id.lower()}_{idx}.jpg"
+        while (self.reference_dir / ref_filename).exists():
+            idx += 1
+            ref_filename = f"ref_{tiger_id.lower()}_{idx}.jpg"
+
+        ref_path = self.reference_dir / ref_filename
+        crop_image.convert("RGB").save(ref_path, format="JPEG", quality=95)
+
+        emb = extract_features(crop_image)
+        color = extract_color_hist(crop_image).to(emb.device)
+        if tiger_id in self.gallery_embeddings:
+            self.gallery_embeddings[tiger_id] = torch.cat(
+                [self.gallery_embeddings[tiger_id], emb.unsqueeze(0)], dim=0
+            )
+            self.gallery_color_hists[tiger_id] = torch.cat(
+                [self.gallery_color_hists[tiger_id], color.unsqueeze(0)], dim=0
+            )
+        else:
+            self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
+            self.gallery_color_hists[tiger_id] = color.unsqueeze(0)
+
+        existing.append(ref_filename)
+        self.gallery_info[tiger_id]["gallery_images"] = existing
+
+        with open(self.metadata_path, "r") as f:
+            data = json.load(f)
+        data.setdefault("identities", {})[tiger_id] = self.gallery_info[tiger_id]
+        with open(self.metadata_path, "w") as f:
+            json.dump(data, f, indent=2)
+
+        detector = get_detector()
+        self._save_cache("tiger_only" if detector.is_tiger_only else "coco")
+
+        return {
+            "tiger_id": tiger_id,
+            "reference_image": ref_filename,
+            "image_count": len(existing),
         }
 
 

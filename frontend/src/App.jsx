@@ -6,7 +6,9 @@ import IdentityCard from "./components/IdentityCard";
 import HistoryTable from "./components/HistoryTable";
 import GalleryView from "./components/GalleryView";
 import {
+  addImageToTiger,
   checkHealth,
+  deleteHistoryRecord,
   detectAndIdentify,
   enrollNewTiger,
   fetchGallery,
@@ -24,6 +26,7 @@ export default function App() {
   const [gallery, setGallery] = useState({ total_tigers: 0, total_reference_images: 0, tigers: [] });
   const [loading, setLoading] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [addingPhoto, setAddingPhoto] = useState(false);
   const [error, setError] = useState(null);
 
   const loadHistory = useCallback(async () => {
@@ -151,6 +154,33 @@ export default function App() {
     }
   };
 
+  const handleAddPhotoToTiger = async (tigerId, file) => {
+    setAddingPhoto(true);
+    setError(null);
+    try {
+      await addImageToTiger(tigerId, file);
+      await loadGallery();
+    } catch (err) {
+      setError(err.message || "Failed to add reference photo.");
+    } finally {
+      setAddingPhoto(false);
+    }
+  };
+
+  const handleDeleteHistory = async (recordId) => {
+    setError(null);
+    try {
+      await deleteHistoryRecord(recordId);
+      if (analysis?.id === recordId) {
+        setAnalysis(null);
+        setPreviewUrl(null);
+      }
+      await loadHistory();
+    } catch (err) {
+      setError(err.message || "Failed to delete history record.");
+    }
+  };
+
   const knownCount = history.filter((r) => Boolean(r.is_known)).length;
   const activeImageSrc =
     previewUrl || (analysis?.image_url ? getUploadImageUrl(analysis.image_url) : null);
@@ -198,7 +228,12 @@ export default function App() {
       )}
 
       {activeTab === "gallery" ? (
-        <GalleryView gallery={gallery} history={history} />
+        <GalleryView
+          gallery={gallery}
+          history={history}
+          onAddPhoto={handleAddPhotoToTiger}
+          addingPhoto={addingPhoto}
+        />
       ) : (
         <>
           <div className="main-grid">
@@ -225,6 +260,7 @@ export default function App() {
             records={history}
             selectedId={analysis?.id}
             onSelectRecord={handleSelectHistory}
+            onDeleteRecord={handleDeleteHistory}
             onRefresh={loadHistory}
           />
         </>

@@ -116,3 +116,13 @@ async def update_detection_identity(
             (predicted_id, tiger_name, reference_image, record_id),
         )
         await db.commit()
+
+
+async def delete_detection_by_id(record_id: int) -> bool:
+    """Deletes a detection record by primary key."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            "DELETE FROM detections WHERE id = ?", (record_id,)
+        )
+        await db.commit()
+        return cursor.rowcount > 0

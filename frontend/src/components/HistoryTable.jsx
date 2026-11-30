@@ -4,6 +4,7 @@ export default function HistoryTable({
   records,
   selectedId,
   onSelectRecord,
+  onDeleteRecord,
   onRefresh,
 }) {
   return (
@@ -35,6 +36,7 @@ export default function HistoryTable({
                 <th>Similarity</th>
                 <th>Det. Conf</th>
                 <th>Latency</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -75,6 +77,20 @@ export default function HistoryTable({
                     </td>
                     <td className="mono" style={{ color: "var(--text-secondary)" }}>
                       {rec.processing_time_ms} ms
+                    </td>
+                    <td>
+                      {onDeleteRecord && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteRecord(rec.id);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

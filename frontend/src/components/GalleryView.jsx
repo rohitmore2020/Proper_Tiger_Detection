@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getReferenceImageUrl } from "../services/api";
 
-export default function GalleryView({ gallery, history }) {
+export default function GalleryView({ gallery, history, onAddPhoto, addingPhoto }) {
   const [expandedId, setExpandedId] = useState(null);
+  const fileInputRef = useRef(null);
   const tigers = gallery?.tigers || [];
 
   const sightingsById = history.reduce((acc, rec) => {
@@ -89,13 +90,38 @@ export default function GalleryView({ gallery, history }) {
             <h2 className="card-title">
               {expandedTiger.tiger_id} — {expandedTiger.name} Reference Gallery ({expandedTiger.image_count} photos)
             </h2>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setExpandedId(null)}
-            >
-              Close
-            </button>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              {onAddPhoto && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onAddPhoto(expandedTiger.tiger_id, f);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={addingPhoto}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {addingPhoto ? "Uploading..." : "+ Add Reference Photo"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setExpandedId(null)}
+              >
+                Close
+              </button>
+            </div>
           </div>
           <div className="ref-strip">
             {expandedTiger.gallery_images.map((imgName) => (

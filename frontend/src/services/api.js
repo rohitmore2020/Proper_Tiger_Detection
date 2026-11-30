@@ -53,6 +53,16 @@ export async function fetchHistory(limit = 50, offset = 0) {
   return response.json();
 }
 
+export async function deleteHistoryRecord(recordId) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/history/${recordId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to delete history record");
+  }
+  return response.json();
+}
+
 export async function fetchGallery() {
   const response = await fetch(`${API_BASE_URL}/api/v1/gallery`);
   if (!response.ok) {
@@ -80,3 +90,22 @@ export async function enrollNewTiger({ filename, name, box, record_id }) {
   return response.json();
 }
 
+export async function addImageToTiger(tigerId, file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`${API_BASE_URL}/api/v1/gallery/${tigerId}/add-image`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    let detail = `Failed to add image (${response.status})`;
+    try {
+      const err = await response.json();
+      if (err.detail) detail = err.detail;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}

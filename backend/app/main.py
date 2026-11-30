@@ -17,6 +17,7 @@ from app.db import (
     get_history,
     get_detection_by_id,
     update_detection_identity,
+    delete_detection_by_id,
 )
 from app.services.detector import get_detector
 from app.services.reid_engine import get_reid_engine
@@ -134,6 +135,14 @@ async def fetch_detection_record(record_id: int):
     return record
 
 
+@app.delete("/api/v1/history/{record_id}")
+async def remove_detection_record(record_id: int):
+    deleted = await delete_detection_by_id(record_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Detection record not found.")
+    return {"status": "deleted", "id": record_id}
+
+
 @app.get("/api/v1/gallery")
 def fetch_gallery():
     reid_engine = get_reid_engine()
@@ -188,6 +197,27 @@ async def enroll_tiger(req: EnrollRequest):
             enrolled["reference_image"],
         )
     return enrolled
+
+
+@app.post("/api/v1/gallery/{tiger_id}/add-image")
+async def add_tiger_reference_image(tiger_id: str, file: UploadFile = File(...)):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=415, detail="Upload a valid image file.")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        image = Image.open(BytesIO(content)).convert("RGB")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Corrupted or unreadable image file.")
+
+    detector = get_detector()
+    _, _, _, crop = detector.detect_and_crop(image)
+
+    reid_engine = get_reid_engine()
+    if tiger_id not in reid_engine.gallery_info:
+        raise HTTPException(status_code=404, detail=f"Tiger {tiger_id} not found in gallery.")
+    return reid_engine.add_image_to_tiger(tiger_id, crop)
 
 
 @app.post("/api/v1/images/validate")
