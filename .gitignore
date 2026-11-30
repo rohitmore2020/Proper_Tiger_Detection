@@ -18,6 +18,7 @@ __pycache__/
 *.sqlite
 *.sqlite3
 backend/tiger_detection.db
+backend/uploads/
 
 # macOS System Files
 .DS_Store
