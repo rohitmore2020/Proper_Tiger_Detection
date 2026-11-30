@@ -20,7 +20,7 @@ ANIMAL_CLASSES = {
 
 
 class TigerDetector:
-    def __init__(self, model_weight: Optional[str] = None, conf_thresh: float = 0.25):
+    def __init__(self, model_weight: Optional[str] = None, conf_thresh: float = 0.18):
         self.conf_thresh = conf_thresh
         if model_weight is None:
             for candidate in ("best_yolov8.pt", "../best_yolov8.pt"):
