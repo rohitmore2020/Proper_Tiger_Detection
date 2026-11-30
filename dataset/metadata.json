@@ -89,6 +89,13 @@
         "000092.jpg"
       ],
       "sample_reference": "000007.jpg"
+    },
+    "TIGER_08": {
+      "name": "white_tiger",
+      "gallery_images": [
+        "enrolled_tiger_08.jpg"
+      ],
+      "sample_reference": "enrolled_tiger_08.jpg"
     }
   },
   "test_probes": [

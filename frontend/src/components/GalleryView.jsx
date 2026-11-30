@@ -113,3 +113,4 @@ export default function GalleryView({ gallery, history }) {
     </div>
   );
 }
+
