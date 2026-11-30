@@ -6,6 +6,7 @@ from PIL import Image
 import torch
 import torch.nn.functional as F
 
+from app.services.detector import get_detector
 from app.services.feature_extractor import extract_features, cosine_similarity
 
 
@@ -40,13 +41,26 @@ class ReIdentificationEngine:
             self.reference_dir = Path("../dataset/reference")
 
         self.similarity_threshold = similarity_threshold
+        self.cache_path = self.metadata_path.parent / "gallery_cache.pt"
         self.gallery_embeddings: Dict[str, torch.Tensor] = {}
         self.gallery_color_hists: Dict[str, torch.Tensor] = {}
         self.gallery_info: Dict[str, dict] = {}
         self._load_gallery()
 
+    def _save_cache(self, detector_mode: str):
+        """Persists cropped gallery embeddings and color histograms to disk."""
+        torch.save(
+            {
+                "detector_mode": detector_mode,
+                "identities": self.gallery_info,
+                "embeddings": {k: v.cpu() for k, v in self.gallery_embeddings.items()},
+                "color_hists": {k: v.cpu() for k, v in self.gallery_color_hists.items()},
+            },
+            self.cache_path,
+        )
+
     def _load_gallery(self):
-        """Index gallery images from metadata and precompute normalized embeddings."""
+        """Index cropped gallery images from metadata (with disk cache)."""
         if not self.metadata_path.exists():
             raise FileNotFoundError(f"Metadata file not found: {self.metadata_path}")
 
@@ -54,6 +68,21 @@ class ReIdentificationEngine:
             data = json.load(f)
 
         self.gallery_info = data.get("identities", {})
+        detector = get_detector()
+        detector_mode = "tiger_only" if detector.is_tiger_only else "coco"
+
+        if self.cache_path.exists():
+            try:
+                cached = torch.load(self.cache_path, map_location="cpu", weights_only=False)
+                if (
+                    cached.get("detector_mode") == detector_mode
+                    and cached.get("identities") == self.gallery_info
+                ):
+                    self.gallery_embeddings = cached["embeddings"]
+                    self.gallery_color_hists = cached["color_hists"]
+                    return
+            except Exception:
+                pass
 
         for tiger_id, info in self.gallery_info.items():
             embeddings_list = []
@@ -62,15 +91,18 @@ class ReIdentificationEngine:
                 img_file = self.reference_dir / img_name
                 if img_file.exists():
                     with Image.open(img_file) as img:
-                        emb = extract_features(img)
+                        _, _, _, crop = detector.detect_and_crop(img.convert("RGB"))
+                        emb = extract_features(crop)
                         embeddings_list.append(emb)
-                        color_list.append(extract_color_hist(img).to(emb.device))
+                        color_list.append(extract_color_hist(crop).to(emb.device))
 
             if embeddings_list:
                 # Store all gallery embeddings for this tiger
                 # [N_images, 384]
                 self.gallery_embeddings[tiger_id] = torch.stack(embeddings_list)
                 self.gallery_color_hists[tiger_id] = torch.stack(color_list)
+
+        self._save_cache(detector_mode)
 
     def identify(
         self, crop_image: Image.Image, top_k: int = 3
@@ -162,6 +194,9 @@ class ReIdentificationEngine:
         data.setdefault("identities", {})[tiger_id] = self.gallery_info[tiger_id]
         with open(self.metadata_path, "w") as f:
             json.dump(data, f, indent=2)
+
+        detector = get_detector()
+        self._save_cache("tiger_only" if detector.is_tiger_only else "coco")
 
         return {
             "tiger_id": tiger_id,
