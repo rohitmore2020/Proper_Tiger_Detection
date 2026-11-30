@@ -1,11 +1,24 @@
 import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+import numpy as np
 from PIL import Image
 import torch
 import torch.nn.functional as F
 
 from app.services.feature_extractor import extract_features, cosine_similarity
+
+
+def extract_color_hist(image: Image.Image) -> torch.Tensor:
+    """Extracts a lightweight L2-normalized HSV (Hue+Saturation) histogram for coat color."""
+    hsv = np.asarray(image.convert("RGB").resize((64, 64)).convert("HSV"), dtype=np.float32)
+    h_hist, _ = np.histogram(hsv[:, :, 0], bins=16, range=(0, 256))
+    s_hist, _ = np.histogram(hsv[:, :, 1], bins=8, range=(0, 256))
+    vec = np.concatenate([h_hist, s_hist]).astype(np.float32)
+    norm = np.linalg.norm(vec)
+    if norm > 0:
+        vec /= norm
+    return torch.from_numpy(vec)
 
 
 class ReIdentificationEngine:
@@ -28,6 +41,7 @@ class ReIdentificationEngine:
 
         self.similarity_threshold = similarity_threshold
         self.gallery_embeddings: Dict[str, torch.Tensor] = {}
+        self.gallery_color_hists: Dict[str, torch.Tensor] = {}
         self.gallery_info: Dict[str, dict] = {}
         self._load_gallery()
 
@@ -43,17 +57,20 @@ class ReIdentificationEngine:
 
         for tiger_id, info in self.gallery_info.items():
             embeddings_list = []
+            color_list = []
             for img_name in info.get("gallery_images", []):
                 img_file = self.reference_dir / img_name
                 if img_file.exists():
                     with Image.open(img_file) as img:
                         emb = extract_features(img)
                         embeddings_list.append(emb)
+                        color_list.append(extract_color_hist(img).to(emb.device))
 
             if embeddings_list:
                 # Store all gallery embeddings for this tiger
                 # [N_images, 384]
                 self.gallery_embeddings[tiger_id] = torch.stack(embeddings_list)
+                self.gallery_color_hists[tiger_id] = torch.stack(color_list)
 
     def identify(
         self, crop_image: Image.Image, top_k: int = 3
@@ -63,12 +80,17 @@ class ReIdentificationEngine:
         Returns match decision, best identity, confidence score, and candidate ranks.
         """
         query_emb = extract_features(crop_image)  # [384]
+        query_color = extract_color_hist(crop_image).to(query_emb.device)  # [24]
 
         scores_by_tiger: List[Dict] = []
 
         for tiger_id, emb_matrix in self.gallery_embeddings.items():
-            # Cosine similarity with every reference image for this tiger
-            sims = torch.mv(emb_matrix, query_emb)  # [N_images]
+            # Blend DINOv2 stripe/shape similarity (85%) with HSV coat-color similarity (15%)
+            dino_sims = torch.mv(emb_matrix, query_emb)  # [N_images]
+            color_matrix = self.gallery_color_hists[tiger_id]
+            color_sims = torch.mv(color_matrix, query_color)  # [N_images]
+            sims = 0.85 * dino_sims + 0.15 * color_sims
+
             best_sim, best_idx = torch.max(sims, dim=0)
             score = float(best_sim.item())
             
@@ -128,6 +150,7 @@ class ReIdentificationEngine:
 
         emb = extract_features(crop_image)
         self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
+        self.gallery_color_hists[tiger_id] = extract_color_hist(crop_image).to(emb.device).unsqueeze(0)
         self.gallery_info[tiger_id] = {
             "name": tiger_name,
             "gallery_images": [ref_filename],
