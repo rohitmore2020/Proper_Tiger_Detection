@@ -20,11 +20,12 @@ export async function checkHealth() {
   return response.json();
 }
 
-export async function detectAndIdentify(file) {
+export async function detectAndIdentify(file, flank = "any") {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/detect-and-identify`, {
+  const query = flank && flank !== "any" ? `?flank=${encodeURIComponent(flank)}` : "";
+  const response = await fetch(`${API_BASE_URL}/api/v1/detect-and-identify${query}`, {
     method: "POST",
     body: formData,
   });

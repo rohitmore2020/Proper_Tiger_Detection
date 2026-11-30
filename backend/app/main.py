@@ -252,7 +252,10 @@ async def validate_image(file: UploadFile = File(...)):
 
 
 @app.post("/api/v1/detect-and-identify", response_model=AnalysisResponse)
-async def detect_and_identify(file: UploadFile = File(...)):
+async def detect_and_identify(
+    file: UploadFile = File(...),
+    flank: Optional[str] = Query(None, description="Optional flank viewpoint: left, right, or any"),
+):
     start_time = time.time()
 
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -284,7 +287,7 @@ async def detect_and_identify(file: UploadFile = File(...)):
 
     # 2. Individual Re-Identification + Species Gate
     reid_engine = get_reid_engine()
-    reid_res = reid_engine.identify(crop)
+    reid_res = reid_engine.identify(crop, flank=flank)
 
     # Reject non-tiger animals/objects (e.g., dogs, cars, people) that COCO YOLO may box
     if reid_res["similarity_score"] < 0.55:

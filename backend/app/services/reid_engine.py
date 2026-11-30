@@ -55,19 +55,21 @@ class ReIdentificationEngine:
         self.gallery_embeddings: Dict[str, torch.Tensor] = {}
         self.gallery_coats: Dict[str, List[Tuple[float, float]]] = {}
         self.gallery_img_names: Dict[str, List[str]] = {}
+        self.gallery_flanks: Dict[str, List[str]] = {}
         self.gallery_info: Dict[str, dict] = {}
         self._load_gallery()
 
     def _save_cache(self, detector_mode: str):
-        """Persists gallery embeddings and coat profiles to disk."""
+        """Persists gallery embeddings, coat profiles, and flanks to disk."""
         torch.save(
             {
-                "version": "v5_center_coat",
+                "version": "v6_dinov2_small_mps_flank",
                 "detector_mode": detector_mode,
                 "identities": self.gallery_info,
                 "embeddings": {k: v.cpu() for k, v in self.gallery_embeddings.items()},
                 "coats": self.gallery_coats,
                 "img_names": self.gallery_img_names,
+                "flanks": self.gallery_flanks,
             },
             self.cache_path,
         )
@@ -88,13 +90,14 @@ class ReIdentificationEngine:
             try:
                 cached = torch.load(self.cache_path, map_location="cpu", weights_only=False)
                 if (
-                    cached.get("version") == "v5_center_coat"
+                    cached.get("version") == "v6_dinov2_small_mps_flank"
                     and cached.get("detector_mode") == detector_mode
                     and cached.get("identities") == self.gallery_info
                 ):
                     self.gallery_embeddings = cached["embeddings"]
                     self.gallery_coats = cached["coats"]
                     self.gallery_img_names = cached["img_names"]
+                    self.gallery_flanks = cached.get("flanks", {})
                     return
             except Exception:
                 pass
@@ -103,9 +106,12 @@ class ReIdentificationEngine:
             embeddings_list = []
             coat_list = []
             name_list = []
+            flank_list = []
+            flank_map = info.get("flanks", {})
             for img_name in info.get("gallery_images", []):
                 img_file = self.reference_dir / img_name
                 if img_file.exists():
+                    img_flank = flank_map.get(img_name, "any")
                     with Image.open(img_file) as img:
                         rgb = img.convert("RGB")
                         detected, _, _, crop = detector.detect_and_crop(rgb)
@@ -113,29 +119,33 @@ class ReIdentificationEngine:
                         embeddings_list.append(extract_features(emb_target))
                         coat_list.append(extract_coat_profile(emb_target))
                         name_list.append(img_name)
+                        flank_list.append(img_flank)
                         if detected:
                             embeddings_list.append(extract_features(rgb))
                             coat_list.append(extract_coat_profile(rgb))
                             name_list.append(img_name)
+                            flank_list.append(img_flank)
 
             if embeddings_list:
                 self.gallery_embeddings[tiger_id] = torch.stack(embeddings_list)
                 self.gallery_coats[tiger_id] = coat_list
                 self.gallery_img_names[tiger_id] = name_list
+                self.gallery_flanks[tiger_id] = flank_list
 
         self._save_cache(detector_mode)
 
     def identify(
-        self, crop_image: Image.Image, top_k: int = 3
+        self, crop_image: Image.Image, top_k: int = 3, flank: Optional[str] = None
     ) -> Dict:
         """Matches a tiger crop against the gallery embeddings.
 
         Returns match decision, best identity, confidence score, and candidate ranks.
         """
-        query_emb = extract_features(crop_image)  # [384]
+        query_emb = extract_features(crop_image)  # [768]
         q_orange_pct, q_white_pct = extract_coat_profile(crop_image)
         q_white = is_white_coat(q_orange_pct, q_white_pct)
         q_orange = is_orange_coat(q_orange_pct)
+        q_flank = (flank or "any").lower()
         coat_label = (
             "White Tiger Coat"
             if q_white
@@ -151,9 +161,14 @@ class ReIdentificationEngine:
 
             # Penalize clear white-coat vs orange-coat mismatches only
             g_coats = self.gallery_coats.get(tiger_id, [])
+            g_flanks = self.gallery_flanks.get(tiger_id, [])
             for idx, (go, gw) in enumerate(g_coats):
                 if (q_white and is_orange_coat(go)) or (q_orange and is_white_coat(go, gw)):
                     sims[idx] = sims[idx] * 0.75
+                if q_flank in ("left", "right") and idx < len(g_flanks):
+                    gf = g_flanks[idx]
+                    if gf in ("left", "right") and gf != q_flank:
+                        sims[idx] = sims[idx] * 0.70
 
             best_sim, best_idx = torch.max(sims, dim=0)
             score = float(best_sim.item())
@@ -221,6 +236,7 @@ class ReIdentificationEngine:
         self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
         self.gallery_coats[tiger_id] = [coat]
         self.gallery_img_names[tiger_id] = [ref_filename]
+        self.gallery_flanks[tiger_id] = ["any"]
         self.gallery_info[tiger_id] = {
             "name": tiger_name,
             "gallery_images": [ref_filename],
@@ -266,10 +282,12 @@ class ReIdentificationEngine:
             )
             self.gallery_coats.setdefault(tiger_id, []).append(coat)
             self.gallery_img_names.setdefault(tiger_id, []).append(ref_filename)
+            self.gallery_flanks.setdefault(tiger_id, []).append("any")
         else:
             self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
             self.gallery_coats[tiger_id] = [coat]
             self.gallery_img_names[tiger_id] = [ref_filename]
+            self.gallery_flanks[tiger_id] = ["any"]
 
         existing.append(ref_filename)
         self.gallery_info[tiger_id]["gallery_images"] = existing

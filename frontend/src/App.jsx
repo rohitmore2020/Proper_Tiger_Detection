@@ -20,6 +20,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("scanner");
   const [apiOnline, setApiOnline] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [flank, setFlank] = useState("any");
   const [previewUrl, setPreviewUrl] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [history, setHistory] = useState([]);
@@ -81,7 +82,7 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const result = await detectAndIdentify(selectedFile);
+      const result = await detectAndIdentify(selectedFile, flank);
       setAnalysis(result);
       setApiOnline(true);
       await loadHistory();
@@ -244,6 +245,8 @@ export default function App() {
                 onAnalyze={handleAnalyze}
                 loading={loading}
                 onValidationError={setError}
+                flank={flank}
+                onFlankChange={setFlank}
               />
               <DetectionView imageSrc={activeImageSrc} analysis={analysis} />
             </div>

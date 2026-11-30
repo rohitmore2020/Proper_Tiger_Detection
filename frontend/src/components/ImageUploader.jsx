@@ -9,6 +9,8 @@ export default function ImageUploader({
   onAnalyze,
   loading,
   onValidationError,
+  flank,
+  onFlankChange,
 }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -88,21 +90,42 @@ export default function ImageUploader({
             ? `${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)`
             : "No image selected"}
         </span>
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={!selectedFile || loading}
-          onClick={onAnalyze}
-        >
-          {loading ? (
-            <>
-              <span className="spinner" />
-              Analyzing...
-            </>
-          ) : (
-            "Detect & Identify"
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          {onFlankChange && (
+            <select
+              aria-label="Flank viewpoint"
+              value={flank}
+              onChange={(e) => onFlankChange(e.target.value)}
+              style={{
+                padding: "8px 10px",
+                borderRadius: "8px",
+                border: "1px solid var(--border-subtle)",
+                background: "var(--bg-primary)",
+                color: "var(--text-primary)",
+                fontSize: "0.82rem",
+              }}
+            >
+              <option value="any">Flank: Any</option>
+              <option value="left">Left Flank</option>
+              <option value="right">Right Flank</option>
+            </select>
           )}
-        </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!selectedFile || loading}
+            onClick={onAnalyze}
+          >
+            {loading ? (
+              <>
+                <span className="spinner" />
+                Analyzing...
+              </>
+            ) : (
+              "Detect & Identify"
+            )}
+          </button>
+        </div>
       </div>
     </section>
   );
