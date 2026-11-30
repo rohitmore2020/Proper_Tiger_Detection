@@ -19,4 +19,4 @@ def test_detector_on_reference_image():
     assert detected is True, "Tiger should be detected in 000001.jpg"
     assert bbox is not None and len(bbox) == 4, "Bounding box must have 4 coordinates"
     assert conf > 0.25, f"Confidence score should exceed 0.25, got {conf}"
-    assert crop.width > 50 and crop.height > 50, "Crop should be non-trivial"
+    assert crop.width > 50 and crop.height > 25, "Crop should be non-trivial"

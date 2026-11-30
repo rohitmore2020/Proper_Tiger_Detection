@@ -20,9 +20,20 @@ ANIMAL_CLASSES = {
 
 
 class TigerDetector:
-    def __init__(self, model_weight: str = "yolov8n.pt", conf_thresh: float = 0.25):
+    def __init__(self, model_weight: Optional[str] = None, conf_thresh: float = 0.25):
         self.conf_thresh = conf_thresh
+        if model_weight is None:
+            for candidate in ("best_yolov8.pt", "../best_yolov8.pt"):
+                if Path(candidate).exists():
+                    model_weight = candidate
+                    break
+            else:
+                model_weight = "yolov8n.pt"
         self.model = YOLO(model_weight)
+        self.is_tiger_only = (
+            len(self.model.names) == 1
+            and str(self.model.names.get(0, "")).lower() == "tiger"
+        )
 
     def detect_and_crop(
         self, image: Image.Image, padding_pct: float = 0.05
@@ -45,8 +56,9 @@ class TigerDetector:
                 cls_id = int(b.cls[0].item())
                 conf = float(b.conf[0].item())
 
-                # Prioritize large animal / quadruped classes
-                if cls_id in ANIMAL_CLASSES:
+                # Accept class 0 ('tiger') for custom model, or COCO animal classes for fallback
+                is_valid = (cls_id == 0) if self.is_tiger_only else (cls_id in ANIMAL_CLASSES)
+                if is_valid:
                     if conf > best_conf:
                         best_conf = conf
                         best_box = b.xyxy[0].tolist()
