@@ -1,0 +1,501 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[a4paper,margin=1.1in,top=1.0in,bottom=1.0in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{eso-pic}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue
+}
+
+% Draw clean page border on every page matching the SGGSIE&T report format
+\AddToShipoutPictureBG{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \draw[line width=0.9pt]
+      ([xshift=13mm,yshift=-13mm]current page.north west)
+      rectangle
+      ([xshift=-13mm,yshift=13mm]current page.south east);
+  \end{tikzpicture}%
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  backgroundcolor=\color{gray!5},
+  numbers=left,
+  numberstyle=\tiny,
+  xleftmargin=6mm
+}
+
+\renewcommand{\chaptername}{CHAPTER -}
+
+\begin{document}
+
+% ==================== COVER PAGE ====================
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\large Project Report On\par}
+\vspace{1.8cm}
+{\LARGE\bfseries ``PantheraID: Automated Individual Tiger Detection\\and Re-Identification System''\par}
+\vspace{2.4cm}
+{\large By\par}
+\vspace{0.3cm}
+{\large\bfseries Rohit Parmeshwar More\par}
+{\large (2023BIT056)\par}
+{\large Final Year B.Tech. in Information Technology\par}
+\vspace{2.2cm}
+{\large Under the guidance of\par}
+{\large\bfseries DR. G.K.Pakle\par}
+\vspace{2.4cm}
+{\large Submitted to\par}
+{\large Department of Information Technology\par}
+\vspace{0.8cm}
+{\large Shri Guru Gobind Singhji Institute of Engineering and Technology\\Nanded -- 431606\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+
+% ==================== CERTIFICATE ====================
+\chapter*{CERTIFICATE}
+\addcontentsline{toc}{chapter}{CERTIFICATE}
+This is to certify that the project report entitled \textbf{PantheraID: Automated Individual Tiger Detection and Re-Identification System} is a bona fide record of the project work carried out by \textbf{Rohit Parmeshwar More} (2023BIT056) under the guidance of DR. G.K.Pakle. It is submitted to Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, as part of the Final Year B.Tech. programme in Information Technology.
+
+\vspace{3.5cm}
+\noindent
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\rule{5.5cm}{0.5pt}\\
+DR. G.K.Pakle\\
+Project Guide\\
+Information Technology\\
+SGGSIE\&T, Nanded
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\rule{5.5cm}{0.5pt}\\
+Head of Department\\
+Information Technology\\
+SGGSIE\&T, Nanded
+\end{minipage}
+
+\vspace{2.5cm}
+\noindent
+Date: \rule{3.5cm}{0.5pt}\\
+Place: Nanded -- 431606
+\clearpage
+
+% ==================== DECLARATION ====================
+\chapter*{DECLARATION BY STUDENT}
+\addcontentsline{toc}{chapter}{DECLARATION BY STUDENT}
+I declare that this report describes the project work submitted by me. Sources used in the report are acknowledged in the references. I accept responsibility for the accuracy of the submitted work and its attribution.
+
+\vspace{3.0cm}
+\begin{flushright}
+\rule{5.5cm}{0.5pt}\\
+Rohit Parmeshwar More\\
+2023BIT056
+\end{flushright}
+
+\vspace{2.5cm}
+\noindent
+Date: \rule{3.5cm}{0.5pt}\\
+Place: Nanded -- 431606
+\clearpage
+
+% ==================== ACKNOWLEDGMENT ====================
+\chapter*{ACKNOWLEDGMENT}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGMENT}
+I thank DR. G.K.Pakle for guidance during the design and review of this project. I also thank the faculty of the Department of Information Technology for their support. Working through the computer vision detection and re-identification pipeline made me pay closer attention to practical details such as tiger-specific YOLOv8 detection, white-versus-orange coat separation, flank viewpoint filtering, ONNX Runtime memory optimization, and end-to-end persistence. Those details shaped both the system architecture and the way I documented it.
+\clearpage
+
+% ==================== ABSTRACT ====================
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+Monitoring wild tiger populations relies on identifying individual animals across camera-trap and field photographs using their unique coat stripe patterns. Manual visual comparison against large reference catalogs is time-consuming, error-prone, and difficult to scale when new, previously uncataloged tigers appear.
+
+\textbf{PantheraID} is an end-to-end web application for automated tiger detection and individual re-identification. A user uploads a probe image through a React dashboard; a FastAPI backend validates the image and executes a two-stage ONNX Runtime vision pipeline. First, an ATRW-trained YOLOv8 detector (\texttt{best\_yolov8.onnx}) localizes the tiger and extracts a padded bounding-box crop, falling back gracefully to full-frame analysis on tightly cropped portraits. Second, a self-supervised DINOv2-small Vision Transformer (\texttt{dinov2\_small.onnx}) extracts a 384-dimensional L2-normalized embedding and computes cosine similarity against a pre-cached dual gallery (\texttt{gallery\_cache.pkl}) spanning seven cataloged tigers including an enrolled white tiger (\texttt{TIGER\_08}).
+
+A multi-stage decision rule rejects non-tiger images below 0.55, flags novel tigers between 0.55 and 0.72 as \texttt{Unknown Tiger} with one-click gallery enrollment, applies a center-crop coat-color check to separate white tigers from orange Bengal tigers, and supports left/right flank filtering. Automated testing verified all seven backend tests in 2.64 seconds, zero-warning frontend builds, and a 12-probe benchmark achieving 83.3\% detection rate, 63.6\% Top-1 known accuracy, and 100\% unknown rejection.
+\clearpage
+
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+
+% ==================== CHAPTER 1 ====================
+\chapter{INTRODUCTION}
+
+\section{Problem Statement}
+Wildlife conservationists rely on camera traps and field photographs to estimate tiger population density, monitor territory shifts, and track individual animals over time. Because each tiger possesses a unique coat stripe pattern---comparable to a human fingerprint---researchers can distinguish individuals visually. However, manually matching hundreds of new field photographs against an existing reference catalog is slow, fatiguing, and prone to human error when lighting, pose, or partial occlusion changes between sightings.
+
+An automated re-identification system must solve three problems together: it must isolate the tiger from cluttered forest backgrounds, reject non-tiger animals (such as domestic dogs) or unrelated objects, and operate in an open-set regime where a photographed tiger may not belong to any known individual in the gallery.
+
+\section{Where It Can Be Used}
+PantheraID is designed for conservation research teams, forest department monitoring stations, and academic computer-vision laboratories processing still photographs (JPEG, PNG, WebP). Operators upload field images through a browser dashboard and receive bounding-box localization, coat-color classification, identity matching, and persistent SQLite logs without requiring cloud GPUs.
+
+\section{Some Previous Solutions}
+\begin{enumerate}
+  \item \textbf{Manual Visual Catalogs:} Biologists compare flank stripe patterns side by side using printed or spreadsheet catalogs. This fails to scale beyond a few dozen individuals.
+  \item \textbf{Hand-Crafted Keypoint Descriptors (SIFT / SURF):} Local gradient keypoints degrade sharply under non-rigid body bending, motion blur, or viewpoint shifts.
+  \item \textbf{Supervised Classification CNNs:} ImageNet-trained CNNs learn species-level features rather than instance-level stripe geometry.
+  \item \textbf{Physical Tagging and Radio Collars:} Tranquilizing wild tigers for GPS collar attachment carries ecological risk and high cost.
+  \item \textbf{Self-Supervised Vision Transformers:} Foundation Vision Transformers such as DINOv2 preserve fine spatial and texture representations without requiring task-specific retraining.
+\end{enumerate}
+
+\section{Objective}
+\begin{enumerate}
+  \item Accept and validate uploaded tiger photographs (JPEG, PNG, WebP up to 10 MB).
+  \item Detect the tiger using an ATRW-trained YOLOv8 model (\texttt{best\_yolov8.onnx}) with 5\% context padding and full-frame fallback.
+  \item Extract 384-dimensional L2-normalized embeddings using \texttt{dinov2\_small.onnx}.
+  \item Reject non-tigers ($<0.55$), flag unknown tigers ($0.55\text{--}0.72$) with one-click enrollment, and match known tigers ($\ge 0.72$).
+  \item Distinguish white tiger coats from orange Bengal tiger coats and support left/right flank filtering.
+  \item Persist detections in SQLite and present bounding boxes, Tigers Dashboard, and history in React.
+  \item Optimize runtime memory with ONNX Runtime + NumPy to fit within 512 MB cloud containers.
+\end{enumerate}
+
+\section{Why It Is Required}
+Unifying tiger-specific detection, foundation-model feature matching, coat-color verification, and structured database logging in one web application eliminates manual file sorting and ad-hoc scripts.
+
+\section{Overview}
+The researcher uploads a probe image in the React frontend. FastAPI invokes the ONNX YOLOv8 tiger detector, passes the crop to DINOv2-small ONNX, compares the 384-d vector against the pre-cached dual gallery, applies coat-color and flank checks, logs the outcome to SQLite, and returns the top candidates for interactive display.
+
+\section{Project Scope and System Requirements}
+\begin{table}[h]
+\centering
+\caption{System requirements and where they are handled}
+\begin{tabular}{@{}p{4.8cm}p{8.5cm}@{}}
+\toprule
+\textbf{Requirement} & \textbf{Implemented behaviour} \\
+\midrule
+Validate uploaded probe images & FastAPI checks MIME type, non-empty payload, 10 MB limit, and PIL readability. \\
+Isolate tiger from background & ATRW-trained YOLOv8 (\texttt{best\_yolov8.onnx}) crops class \texttt{tiger} with 5\% padding. \\
+Reject non-tiger animals & DINOv2 species gate ($< 0.55$) marks dogs/objects as \texttt{No Tiger Detected}. \\
+Separate white vs. orange coats & Center-crop RGB/HSV check applies a $0.75\times$ penalty on cross-coat comparisons. \\
+Enroll novel tigers live & One-click enrollment saves to \texttt{metadata.json} and updates \texttt{gallery\_cache.pkl}. \\
+Persist and manage history & SQLite stores scans with interactive inspection and delete support. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== CHAPTER 2 ====================
+\chapter{LITERATURE SURVEY}
+
+\section{History of the Domain and Technology}
+Non-invasive photographic capture-recapture has become the standard method for monitoring endangered big cats. Single-stage object detection---specifically Ultralytics YOLOv8 \cite{yolov8}---enabled real-time animal localization, while Pendharkar et al. \cite{atrw_yolo} demonstrated illumination-robust tiger detection on the ATRW dataset. Self-supervised Vision Transformers such as Meta AI's DINOv2 \cite{dinov2} learn dense patch and \texttt{[CLS]} representations capable of capturing fine coat stripe textures without label supervision. Exporting both models to ONNX Runtime \cite{onnx} eliminates heavy PyTorch runtime dependencies for lightweight cloud deployment.
+
+\section{Existing Systems and Comparisons}
+\begin{table}[h]
+\centering
+\caption{Comparison of wildlife individual identification approaches}
+\begin{tabular}{@{}p{3.2cm}p{2.8cm}p{3.2cm}p{3.8cm}@{}}
+\toprule
+\textbf{Method} & \textbf{Strength} & \textbf{Trade-off} & \textbf{Deployment consideration} \\
+\midrule
+Manual catalog & Zero setup cost & Slow and subjective & Fails to scale as sightings grow. \\
+SIFT / SURF & No GPU training needed & Brittle under pose \& blur & Requires clean flank alignment. \\
+Supervised CNN & Fast inference & Learns species, not identity & Needs large labeled tiger datasets. \\
+ATRW YOLOv8 + DINOv2 ONNX (Ours) & Tiger-only box + zero-shot stripes & Depends on gallery angles & Runs under 350 MB RAM via ONNX Runtime. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Gaps Identified in Existing Approaches}
+\begin{enumerate}
+  \item Generic COCO detectors lack a tiger class and misclassify dogs or cows as tigers.
+  \item Closed-set classifiers force unknown tigers into known classes.
+  \item Pure DINOv2 embeddings can score white tigers close to orange Bengal tigers with similar pose.
+  \item Full PyTorch + Transformers stacks exceed 512 MB RAM on free cloud containers.
+\end{enumerate}
+
+\section{Design Choices Informed by Existing Approaches}
+PantheraID pairs an ATRW-trained single-class YOLOv8 tiger detector with DINOv2-small exported to ONNX Runtime, adds a 0.55 species gate, a 0.72 identity threshold, a center-crop coat-color check, optional left/right flank filtering, and dual cropped/full-frame gallery caching.
+
+% ==================== CHAPTER 3 ====================
+\chapter{APPROACH USED}
+
+\section{Approach}
+PantheraID connects a React 19 + Vite dashboard to a FastAPI backend, an ONNX Runtime inference engine, and a local SQLite database \cite{repo}.
+
+\begin{table}[h]
+\centering
+\caption{Technology stack}
+\begin{tabular}{@{}p{2.6cm}p{4.0cm}p{6.6cm}@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+Presentation & React 19, Vite 8, CSS3 & Scanner UI, Canvas BBox, Tigers Dashboard, History Table. \\
+Server & Python 3.11, FastAPI, Uvicorn & REST API, validation, CORS, static asset mounts. \\
+Detection & ATRW YOLOv8 (\texttt{best\_yolov8.onnx}) & Tiger-only bounding-box localization with 5\% padding. \\
+Re-Identification & DINOv2-small ONNX, NumPy & 384-d embeddings, coat-color check, flank filtering. \\
+Data Access & SQLite, \texttt{aiosqlite}, \texttt{gallery\_cache.pkl} & Scan history persistence and pre-built gallery cache. \\
+Cloud Deployment & Multi-stage Docker, Render, Vercel & ONNX-only runtime ($<350$ MB RAM) + Vercel CDN. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Detection, Feature Extraction, and Thresholding}
+Uploaded images are cropped by \texttt{best\_yolov8.onnx} (confidence threshold 0.18, 5\% padding). \texttt{dinov2\_small.onnx} extracts an L2-normalized 384-d \texttt{[CLS]} vector. Cosine similarity is computed against the pre-cached dual gallery; cross-coat mismatches (white vs. orange) incur a $0.75\times$ penalty, and cross-flank mismatches incur a $0.70\times$ penalty. Scores $<0.55$ return \texttt{No Tiger Detected}; scores in $[0.55, 0.72)$ return \texttt{Unknown Tiger}; scores $\ge 0.72$ return the matched \texttt{TIGER\_XX}.
+
+\section{Dataset Curation and Identity Ground Truth}
+The curated catalog in \texttt{dataset/metadata.json} holds 7 individuals (\texttt{TIGER\_01}--\texttt{04}, \texttt{TIGER\_06}, \texttt{TIGER\_07}, and enrolled white tiger \texttt{TIGER\_08}) across 55 reference images, plus 12 evaluation probes in \texttt{dataset/test/}.
+
+\section{Workflow}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=6mm, every node/.style={font=\small, draw, rounded corners=2pt, align=center, minimum width=5.2cm, minimum height=0.65cm}, >=Stealth]
+  \node (u) {User uploads probe image (optional flank)};
+  \node (v) [below=of u] {FastAPI validates \& saves file};
+  \node (d) [below=of v] {YOLOv8 ONNX detects tiger?};
+  \node (fb) [right=1.0cm of d, minimum width=3.2cm] {Full-frame fallback};
+  \node (c) [below=of d] {Crop + 5\% padding \& DINOv2 384-d};
+  \node (g1) [below=of c] {Max similarity $\ge 0.55$?};
+  \node (nt) [right=1.0cm of g1, minimum width=3.2cm] {No Tiger Detected};
+  \node (g2) [below=of g1] {Similarity $\ge 0.72$?};
+  \node (unk) [right=1.0cm of g2, minimum width=3.2cm] {Unknown + Enroll};
+  \node (ok) [below=of g2] {Assign \texttt{TIGER\_XX} + log to SQLite};
+
+  \draw[->] (u) -- (v);
+  \draw[->] (v) -- (d);
+  \draw[->] (d) -- node[draw=none, above, minimum width=0pt, minimum height=0pt]{\scriptsize No} (fb);
+  \draw[->] (d) -- node[draw=none, right, minimum width=0pt, minimum height=0pt]{\scriptsize Yes} (c);
+  \draw[->] (fb) |- (c);
+  \draw[->] (c) -- (g1);
+  \draw[->] (g1) -- node[draw=none, above, minimum width=0pt, minimum height=0pt]{\scriptsize No} (nt);
+  \draw[->] (g1) -- node[draw=none, right, minimum width=0pt, minimum height=0pt]{\scriptsize Yes} (g2);
+  \draw[->] (g2) -- node[draw=none, above, minimum width=0pt, minimum height=0pt]{\scriptsize No} (unk);
+  \draw[->] (g2) -- node[draw=none, right, minimum width=0pt, minimum height=0pt]{\scriptsize Yes} (ok);
+\end{tikzpicture}
+\caption{End-to-end detection, re-identification, and persistence workflow}
+\end{figure}
+
+% ==================== CHAPTER 4 ====================
+\chapter{SYSTEM DESIGN}
+
+\section{System Architectural Overview}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small, draw, rounded corners=3pt, align=center}, >=Stealth]
+  \node[minimum width=8.5cm] (fe) at (0,3.2) {\textbf{Client Tier --- React 19 + Vite (Vercel)}\\ImageUploader, DetectionView, IdentityCard, GalleryView, HistoryTable};
+  \node[minimum width=8.5cm] (api) at (0,1.6) {\textbf{API Tier --- FastAPI + Uvicorn (Render / Local)}\\Validation, CORS, \texttt{/detect-and-identify}, \texttt{/gallery/enroll}, \texttt{/history}};
+  \node[minimum width=4.0cm] (ml) at (-2.4,-0.2) {\textbf{Model Tier (ONNX)}\\YOLOv8 Tiger + DINOv2\\Coat & Flank Rules};
+  \node[minimum width=4.0cm] (db) at (2.4,-0.2) {\textbf{Data Tier}\\SQLite (\texttt{detections})\\\texttt{gallery\_cache.pkl}};
+  \draw[<->] (fe) -- (api);
+  \draw[<->] (api) -- (ml);
+  \draw[<->] (api) -- (db);
+\end{tikzpicture}
+\caption{PantheraID four-tier application architecture}
+\end{figure}
+
+\section{Data Flow Diagram}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={font=\footnotesize, draw, align=center}, >=Stealth]
+  \node (a1) at (-4,2) {Researcher};
+  \node[rounded corners=4pt] (p1) at (0,2) {1.0 Detect \& Identify\\(ONNX YOLO + DINOv2)};
+  \node (d1) at (4,2) {D1: \texttt{gallery\_cache.pkl}\\D2: \texttt{tiger\_detection.db}};
+  \draw[->] (a1) -- node[draw=none, above]{\scriptsize Image + Flank} (p1);
+  \draw[->] (p1) -- node[draw=none, above]{\scriptsize Insert scan} (d1);
+
+  \node (a2) at (-4,0.4) {Researcher};
+  \node[rounded corners=4pt] (p2) at (0,0.4) {2.0 Enroll / Add Photo};
+  \node (d2) at (4,0.4) {D3: \texttt{metadata.json}\\\texttt{dataset/reference/}};
+  \draw[->] (a2) -- node[draw=none, above]{\scriptsize New tiger / angle} (p2);
+  \draw[->] (p2) -- node[draw=none, above]{\scriptsize Update cache} (d2);
+\end{tikzpicture}
+\caption{Level 1 data flow for identification, enrollment, and gallery updates}
+\end{figure}
+
+\section{Entity--Relationship and Schema Diagram}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={font=\footnotesize, draw, rounded corners=2pt, align=left}]
+  \node (det) at (-2.8,0) {\textbf{detections (SQLite)}\\\hline PK \texttt{id} (INTEGER)\\\texttt{timestamp}, \texttt{filename}, \texttt{image\_url}\\\texttt{detected}, \texttt{bbox\_x1..y2}, \texttt{detection\_confidence}\\\texttt{predicted\_id}, \texttt{tiger\_name}, \texttt{similarity\_score}\\\texttt{is\_known}, \texttt{reference\_image}, \texttt{processing\_time\_ms}};
+  \node (gal) at (3.2,0) {\textbf{identities (\texttt{metadata.json})}\\\hline PK \texttt{tiger\_id} (\texttt{TIGER\_01..08})\\\texttt{name}, \texttt{sample\_reference}\\\texttt{gallery\_images[]} (55 files)\\\texttt{flanks\{\}} (left/right/any)};
+  \draw (det.east) -- node[draw=none, above]{\scriptsize 0..* \quad 0..1} (gal.west);
+\end{tikzpicture}
+\caption{SQLite \texttt{detections} schema and gallery metadata structure}
+\end{figure}
+
+\section{Use Case Diagram}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+  \draw (-2.6,-2.2) rectangle (2.6,2.0);
+  \node at (0,1.75) {\textbf{PantheraID System}};
+  \node[draw, ellipse] (u1) at (0,1.1) {Upload \& Detect Tiger};
+  \node[draw, ellipse] (u2) at (0,0.3) {Enroll Novel Tiger};
+  \node[draw, ellipse] (u3) at (0,-0.5) {Manage Tigers Dashboard};
+  \node[draw, ellipse] (u4) at (0,-1.3) {Inspect / Delete History};
+  \node (act) at (-4.0,0.1) {Researcher};
+  \draw (act) -- (u1.west);
+  \draw (act) -- (u2.west);
+  \draw (act) -- (u3.west);
+  \draw (act) -- (u4.west);
+\end{tikzpicture}
+\caption{Use cases for wildlife researcher}
+\end{figure}
+
+\section{Data Dictionary and Record Ownership}
+\begin{table}[h]
+\centering
+\caption{Core records and their lifecycle}
+\begin{tabular}{@{}p{2.8cm}p{4.5cm}p{5.8cm}@{}}
+\toprule
+\textbf{Record} & \textbf{Created when} & \textbf{Used by} \\
+\midrule
+Gallery Identity & Cataloged or enrolled in \texttt{metadata.json} & \texttt{ReIdentificationEngine} and Tigers Dashboard. \\
+Gallery Cache & Built on startup or enrollment & \texttt{gallery\_cache.pkl} for instant boot. \\
+Detection Event & Inference completes on a probe & SQLite \texttt{detections}, History Table, sighting counts. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Where the Design Appears in the Code}
+\begin{table}[h]
+\centering
+\caption{Source files behind the report figures}
+\begin{tabular}{@{}p{5.8cm}p{7.4cm}@{}}
+\toprule
+\textbf{Source file} & \textbf{Implementation to inspect} \\
+\midrule
+\texttt{frontend/src/App.jsx} & Tab navigation, upload, enrollment, and history state. \\
+\texttt{frontend/src/components/GalleryView.jsx} & Tigers Dashboard cards and \texttt{+ Add Reference Photo}. \\
+\texttt{backend/app/services/detector.py} & ONNX YOLOv8 letterbox inference and padding. \\
+\texttt{backend/app/services/feature\_extractor.py} & ONNX DINOv2-small 384-d normalization. \\
+\texttt{backend/app/services/reid\_engine.py} & Coat-color check, flank filtering, enrollment, cache. \\
+\texttt{backend/app/main.py} & FastAPI endpoints and species gate ($<0.55$). \\
+\texttt{Dockerfile} & Multi-stage ONNX builder + $<350$ MB runtime image. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== CHAPTER 5 ====================
+\chapter{SYSTEM IMPLEMENTATION \& TESTING}
+
+\section{User Interface}
+The React dashboard provides two tabs: \textbf{Scanner \& Detection} (ImageUploader with Flank selector, DetectionView with HTML5 Canvas BBox, IdentityCard with coat-color badge and One-Click Enroll, HistoryTable with Delete) and \textbf{Tigers Dashboard} (cards for all 7 individuals with sighting counts and \texttt{+ Add Reference Photo}).
+
+\section{Browser Operations and User Feedback}
+On mount, \texttt{App.jsx} checks \texttt{GET /health}, loads \texttt{GET /api/v1/history}, and loads \texttt{GET /api/v1/gallery}. Errors trigger a dismissible alert banner.
+
+\section{Technical Implementation Details}
+\begin{lstlisting}[caption={Coat-color and flank-aware matching in reid\_engine.py}]
+sims = (emb_matrix @ query_emb).copy()
+for idx, (go, gw) in enumerate(g_coats):
+    if (q_white and is_orange_coat(go)) or (q_orange and is_white_coat(go, gw)):
+        sims[idx] *= 0.75
+    if q_flank in ("left", "right") and idx < len(g_flanks):
+        gf = g_flanks[idx]
+        if gf in ("left", "right") and gf != q_flank:
+            sims[idx] *= 0.70
+\end{lstlisting}
+
+\section{Similarity Decision and Worked Examples}
+\begin{table}[h]
+\centering
+\caption{Decision outcomes across species, unknown, and known gates}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Probe Image} & \textbf{Closest Match} & \textbf{Score} & \textbf{Decision} \\
+\midrule
+\texttt{000095.jpg} & \texttt{TIGER\_04} & 0.9233 & Known (\texttt{TIGER\_04}) \\
+\texttt{000077.jpg} & \texttt{TIGER\_06} & 0.7379 & Known (\texttt{TIGER\_06}) \\
+\texttt{000029.jpg} & Gallery max & 0.3689 & Rejected (\texttt{No Tiger / Unknown}) \\
+Dog photo & Gallery max & $<0.55$ & Rejected (\texttt{No Tiger Detected}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Test Cases \& Result}
+All 7 automated pytest tests passed in 2.64 seconds, \texttt{oxlint} reported 0 warnings and 0 errors, and \texttt{vite build} succeeded in 106 ms.
+
+\section{Deployment and Configuration}
+The frontend deploys on Vercel with \texttt{VITE\_API\_URL}, while the backend deploys via multi-stage Docker on Render or Hugging Face Spaces.
+
+\section{Suggested Live Demonstration}
+Upload a known probe (\texttt{000095.jpg}), a white tiger, a dog photo (confirming rejection), and inspect the Tigers Dashboard.
+
+\section{API Operations Used in the Demonstration}
+Key endpoints: \texttt{GET /health}, \texttt{POST /api/v1/detect-and-identify}, \texttt{GET /api/v1/gallery}, \texttt{POST /api/v1/gallery/enroll}, \texttt{POST /api/v1/gallery/\{id\}/add-image}, \texttt{GET /api/v1/history}, and \texttt{DELETE /api/v1/history/\{id\}}.
+
+% ==================== CHAPTER 6 ====================
+\chapter{FUTURE SCOPE}
+\section{Field Pilot Plan}
+Future work includes collecting 50--100 nocturnal infrared camera-trap images, balancing each individual to 5--10 multi-angle reference photos tagged by left/right flank, and calibrating decision thresholds via precision-recall curves.
+
+% ==================== CHAPTER 7 ====================
+\chapter{RESULTS AND DISCUSSION}
+
+\section{Result}
+Using the pure ONNX + NumPy pipeline, all 7 backend tests passed in 2.64 seconds. On the 12-probe benchmark (\texttt{evaluate\_pipeline.py}), the system achieved \textbf{83.3\% detection rate} (10/12), \textbf{63.6\% Top-1 known accuracy} (7/11, including single-shot \texttt{TIGER\_06}), and \textbf{100.0\% unknown rejection} (1/1).
+
+\section{Discussion}
+Exporting \texttt{best\_yolov8.pt} and \texttt{dinov2-small} to ONNX Runtime preserves detection and matching quality while cutting runtime memory from $\sim$1.1 GB to $<350$ MB.
+
+\section{Per-Probe Evaluation Breakdown}
+\begin{table}[h]
+\centering
+\caption{Per-probe ONNX benchmark results on \texttt{dataset/test/}}
+\begin{tabular}{@{}llllccc@{}}
+\toprule
+\textbf{Filename} & \textbf{Truth} & \textbf{Predicted} & \textbf{Det?} & \textbf{DetConf} & \textbf{SimScore} & \textbf{Status} \\
+\midrule
+\texttt{000085.jpg} & \texttt{TIGER\_01} & \texttt{TIGER\_03} & False & 0.000 & 0.8390 & FAIL \\
+\texttt{000100.jpg} & \texttt{TIGER\_01} & \texttt{Unknown} & False & 0.000 & 0.5669 & FAIL \\
+\texttt{000091.jpg} & \texttt{TIGER\_02} & \texttt{TIGER\_02} & True & 0.820 & 0.8676 & PASS \\
+\texttt{000093.jpg} & \texttt{TIGER\_02} & \texttt{TIGER\_04} & True & 0.824 & 0.8411 & FAIL \\
+\texttt{000089.jpg} & \texttt{TIGER\_03} & \texttt{Unknown} & True & 0.741 & 0.6533 & FAIL \\
+\texttt{000097.jpg} & \texttt{TIGER\_03} & \texttt{TIGER\_03} & True & 0.472 & 0.8131 & PASS \\
+\texttt{000095.jpg} & \texttt{TIGER\_04} & \texttt{TIGER\_04} & True & 0.902 & 0.9233 & PASS \\
+\texttt{000096.jpg} & \texttt{TIGER\_04} & \texttt{TIGER\_04} & True & 0.817 & 0.8165 & PASS \\
+\texttt{000029.jpg} & \texttt{UNKNOWN} & \texttt{Unknown} & True & 0.705 & 0.3689 & PASS \\
+\texttt{000077.jpg} & \texttt{TIGER\_06} & \texttt{TIGER\_06} & True & 0.329 & 0.7379 & PASS \\
+\texttt{000098.jpg} & \texttt{TIGER\_07} & \texttt{TIGER\_07} & True & 0.710 & 0.8625 & PASS \\
+\texttt{000103.jpg} & \texttt{TIGER\_07} & \texttt{TIGER\_07} & True & 0.736 & 0.8676 & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== CHAPTER 8 ====================
+\chapter{CONCLUSIONS AND RECOMMENDATIONS}
+
+\section{Conclusion}
+PantheraID demonstrates that combining an ATRW-trained YOLOv8 tiger detector with DINOv2-small embeddings, coat-color verification, flank filtering, and ONNX Runtime delivers accurate, memory-efficient tiger re-identification accessible through a modern React dashboard.
+
+\section{Recommendations}
+\begin{enumerate}
+  \item Expand each cataloged tiger to 5--10 multi-angle photos tagged by left/right flank.
+  \item Reject ultra-low-resolution thumbnails ($<5$ KB) prior to re-identification.
+\end{enumerate}
+
+\section{System Adoption and Handover}
+All source code, tests, ONNX export scripts, multi-stage Dockerfile, and documentation are maintained in the repository.
+
+\begin{thebibliography}{9}
+\bibitem{yolov8} Ultralytics. \emph{YOLOv8: State-of-the-Art Real-Time Object Detection}. \url{https://docs.ultralytics.com/}
+\bibitem{atrw_yolo} G. Pendharkar et al. \emph{An Efficient Illumination Invariant Tiger Detection Framework for Wildlife Surveillance}. arXiv:2311.17552, 2023.
+\bibitem{dinov2} M. Oquab et al. \emph{DINOv2: Learning Robust Visual Features without Supervision}. Meta AI Research, 2023.
+\bibitem{onnx} ONNX Runtime Developers. \emph{ONNX Runtime: Cross-Platform Accelerated ML Inference}. \url{https://onnxruntime.ai/}
+\bibitem{repo} R. P. More. \emph{Proper\_Tiger\_Detection (PantheraID) Repository}. \url{https://github.com/rohitmore2020/Proper_Tiger_Detection}
+\end{thebibliography}
+
+\end{document}
