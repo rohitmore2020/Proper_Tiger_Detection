@@ -1,8 +1,15 @@
+import { useState } from "react";
 import { getReferenceImageUrl } from "../services/api";
 
 const THRESHOLD = 0.72;
 
-export default function IdentityCard({ analysis, queryImageSrc }) {
+export default function IdentityCard({
+  analysis,
+  queryImageSrc,
+  onEnroll,
+  enrolling,
+}) {
+  const [customName, setCustomName] = useState("");
   const idRes = analysis?.identification;
 
   if (!idRes) {
@@ -98,6 +105,54 @@ export default function IdentityCard({ analysis, queryImageSrc }) {
               </span>
             </div>
           )}
+        </div>
+      )}
+
+      {!idRes.is_known && !isNoTiger && onEnroll && (
+        <div
+          style={{
+            marginBottom: "18px",
+            padding: "12px",
+            borderRadius: "10px",
+            background: "var(--amber-dim)",
+            border: "1px solid var(--border-accent)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--amber)" }}>
+            Novel Tiger Detected — Register in Gallery?
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <input
+              type="text"
+              placeholder="Optional name (e.g. Bengal Tiger #08)"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: "160px",
+                padding: "8px 10px",
+                borderRadius: "8px",
+                border: "1px solid var(--border-subtle)",
+                background: "var(--bg-primary)",
+                color: "var(--text-primary)",
+                fontSize: "0.82rem",
+              }}
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={enrolling}
+              onClick={() => {
+                onEnroll(customName);
+                setCustomName("");
+              }}
+            >
+              {enrolling ? "Enrolling..." : "Enroll as New Tiger"}
+            </button>
+          </div>
         </div>
       )}
 

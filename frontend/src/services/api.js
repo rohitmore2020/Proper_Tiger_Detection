@@ -61,3 +61,22 @@ export async function fetchGallery() {
   return response.json();
 }
 
+export async function enrollNewTiger({ filename, name, box }) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/gallery/enroll`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename, name, box }),
+  });
+  if (!response.ok) {
+    let detail = `Enrollment failed (${response.status})`;
+    try {
+      const err = await response.json();
+      if (err.detail) detail = err.detail;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+

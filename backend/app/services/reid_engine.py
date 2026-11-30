@@ -107,6 +107,46 @@ class ReIdentificationEngine:
             "top_candidates": scores_by_tiger[:top_k],
         }
 
+    def enroll_new_tiger(
+        self, crop_image: Image.Image, name: Optional[str] = None
+    ) -> Dict:
+        """Registers a new tiger identity in metadata.json and indexes it in memory."""
+        existing_nums = []
+        for k in self.gallery_info.keys():
+            if k.startswith("TIGER_"):
+                try:
+                    existing_nums.append(int(k.split("_")[1]))
+                except (IndexError, ValueError):
+                    pass
+        next_num = max(existing_nums, default=0) + 1
+        tiger_id = f"TIGER_{next_num:02d}"
+        tiger_name = (name or "").strip() or f"Bengal Tiger #{next_num:02d}"
+
+        ref_filename = f"enrolled_{tiger_id.lower()}.jpg"
+        ref_path = self.reference_dir / ref_filename
+        crop_image.convert("RGB").save(ref_path, format="JPEG", quality=95)
+
+        emb = extract_features(crop_image)
+        self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
+        self.gallery_info[tiger_id] = {
+            "name": tiger_name,
+            "gallery_images": [ref_filename],
+            "sample_reference": ref_filename,
+        }
+
+        with open(self.metadata_path, "r") as f:
+            data = json.load(f)
+        data.setdefault("identities", {})[tiger_id] = self.gallery_info[tiger_id]
+        with open(self.metadata_path, "w") as f:
+            json.dump(data, f, indent=2)
+
+        return {
+            "tiger_id": tiger_id,
+            "name": tiger_name,
+            "reference_image": ref_filename,
+            "image_count": 1,
+        }
+
 
 # Global engine instance
 _engine_instance: Optional[ReIdentificationEngine] = None

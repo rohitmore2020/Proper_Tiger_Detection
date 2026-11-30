@@ -8,6 +8,7 @@ import GalleryView from "./components/GalleryView";
 import {
   checkHealth,
   detectAndIdentify,
+  enrollNewTiger,
   fetchGallery,
   fetchHistory,
   getUploadImageUrl,
@@ -22,6 +23,7 @@ export default function App() {
   const [history, setHistory] = useState([]);
   const [gallery, setGallery] = useState({ total_tigers: 0, total_reference_images: 0, tigers: [] });
   const [loading, setLoading] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
   const [error, setError] = useState(null);
 
   const loadHistory = useCallback(async () => {
@@ -107,6 +109,41 @@ export default function App() {
     });
   };
 
+  const handleEnroll = async (customName) => {
+    if (!analysis?.image_url) return;
+    const savedFilename = analysis.image_url.split("/").pop();
+    setEnrolling(true);
+    setError(null);
+    try {
+      const enrolled = await enrollNewTiger({
+        filename: savedFilename,
+        name: customName,
+        box: analysis.detection?.detected ? analysis.detection.box : null,
+      });
+      const updatedGallery = await fetchGallery();
+      setGallery(updatedGallery);
+      setAnalysis((prev) =>
+        prev
+          ? {
+              ...prev,
+              identification: {
+                ...prev.identification,
+                matched_id: enrolled.tiger_id,
+                name: enrolled.name,
+                is_known: true,
+                similarity_score: 1.0,
+                reference_image: enrolled.reference_image,
+              },
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || "Failed to enroll new tiger.");
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
   const knownCount = history.filter((r) => Boolean(r.is_known)).length;
   const activeImageSrc =
     previewUrl || (analysis?.image_url ? getUploadImageUrl(analysis.image_url) : null);
@@ -165,7 +202,12 @@ export default function App() {
               <DetectionView imageSrc={activeImageSrc} analysis={analysis} />
             </div>
 
-            <IdentityCard analysis={analysis} queryImageSrc={activeImageSrc} />
+            <IdentityCard
+              analysis={analysis}
+              queryImageSrc={activeImageSrc}
+              onEnroll={handleEnroll}
+              enrolling={enrolling}
+            />
           </div>
 
           <HistoryTable

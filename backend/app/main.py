@@ -150,6 +150,31 @@ def fetch_gallery():
     }
 
 
+class EnrollRequest(BaseModel):
+    filename: str
+    name: Optional[str] = None
+    box: Optional[List[float]] = None
+
+
+@app.post("/api/v1/gallery/enroll")
+def enroll_tiger(req: EnrollRequest):
+    safe_name = Path(req.filename).name
+    img_path = UPLOADS_DIR / safe_name
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="Uploaded image not found for enrollment.")
+
+    with Image.open(img_path) as img:
+        rgb = img.convert("RGB")
+        crop = rgb
+        if req.box and len(req.box) == 4:
+            x1, y1, x2, y2 = req.box
+            if x2 > x1 and y2 > y1:
+                crop = rgb.crop((int(x1), int(y1), int(x2), int(y2)))
+
+    reid_engine = get_reid_engine()
+    return reid_engine.enroll_new_tiger(crop, name=req.name)
+
+
 @app.post("/api/v1/images/validate")
 async def validate_image(file: UploadFile = File(...)):
     if not file.content_type or not file.content_type.startswith("image/"):
