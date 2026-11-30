@@ -45,9 +45,14 @@ export default function IdentityCard({
           </svg>
           Re-Identification Result
         </h2>
-        <span className={`badge ${idRes.is_known ? "known" : "unknown"}`}>
-          {idRes.is_known ? "Known Individual" : isNoTiger ? "Not a Tiger" : "Unknown Tiger"}
-        </span>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+          {idRes.coat_color && !isNoTiger && (
+            <span className="meta-chip">{idRes.coat_color}</span>
+          )}
+          <span className={`badge ${idRes.is_known ? "known" : "unknown"}`}>
+            {idRes.is_known ? "Known Individual" : isNoTiger ? "Not a Tiger" : "Unknown Tiger"}
+          </span>
+        </div>
       </div>
 
       <div className={`identity-hero ${idRes.is_known ? "known" : "unknown"}`}>

@@ -11,21 +11,25 @@ from app.services.feature_extractor import extract_features, cosine_similarity
 
 
 def extract_coat_profile(image: Image.Image) -> Tuple[float, float]:
-    """Returns (mean_saturation, rgb_warmth) to distinguish white coats from orange coats."""
-    small = image.convert("RGB").resize((64, 64))
-    rgb = np.asarray(small, dtype=np.float32)
-    warmth = float((rgb[:, :, 0] - rgb[:, :, 2]).mean())
-    hsv = np.asarray(small.convert("HSV"), dtype=np.float32)
-    mean_sat = float(hsv[:, :, 1].mean())
-    return mean_sat, warmth
+    """Returns (orange_pct, white_pct) from the center 60% of the tiger crop."""
+    rgb_full = image.convert("RGB")
+    w, h = rgb_full.size
+    center = rgb_full.crop((int(w * 0.2), int(h * 0.2), int(w * 0.8), int(h * 0.8))).resize((64, 64))
+    arr = np.asarray(center, dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    orange_pct = float(((r > g + 10) & (r > b + 25)).mean()) * 100.0
+    max_c = np.maximum(np.maximum(r, g), b)
+    min_c = np.minimum(np.minimum(r, g), b)
+    white_pct = float((((max_c - min_c) < 35) & (r > 120)).mean()) * 100.0
+    return orange_pct, white_pct
 
 
-def is_white_coat(sat: float, warmth: float) -> bool:
-    return sat < 50.0 and warmth < 10.0
+def is_white_coat(orange_pct: float, white_pct: float) -> bool:
+    return orange_pct < 3.0 and white_pct >= 18.0
 
 
-def is_orange_coat(warmth: float) -> bool:
-    return warmth >= 14.0
+def is_orange_coat(orange_pct: float) -> bool:
+    return orange_pct >= 15.0
 
 
 class ReIdentificationEngine:
@@ -58,7 +62,7 @@ class ReIdentificationEngine:
         """Persists gallery embeddings and coat profiles to disk."""
         torch.save(
             {
-                "version": "v4_pure_dino_coat",
+                "version": "v5_center_coat",
                 "detector_mode": detector_mode,
                 "identities": self.gallery_info,
                 "embeddings": {k: v.cpu() for k, v in self.gallery_embeddings.items()},
@@ -84,7 +88,7 @@ class ReIdentificationEngine:
             try:
                 cached = torch.load(self.cache_path, map_location="cpu", weights_only=False)
                 if (
-                    cached.get("version") == "v4_pure_dino_coat"
+                    cached.get("version") == "v5_center_coat"
                     and cached.get("detector_mode") == detector_mode
                     and cached.get("identities") == self.gallery_info
                 ):
@@ -129,9 +133,16 @@ class ReIdentificationEngine:
         Returns match decision, best identity, confidence score, and candidate ranks.
         """
         query_emb = extract_features(crop_image)  # [384]
-        q_sat, q_warmth = extract_coat_profile(crop_image)
-        q_white = is_white_coat(q_sat, q_warmth)
-        q_orange = is_orange_coat(q_warmth)
+        q_orange_pct, q_white_pct = extract_coat_profile(crop_image)
+        q_white = is_white_coat(q_orange_pct, q_white_pct)
+        q_orange = is_orange_coat(q_orange_pct)
+        coat_label = (
+            "White Tiger Coat"
+            if q_white
+            else "Orange / Bengal Coat"
+            if q_orange
+            else "Shaded / Neutral Coat"
+        )
 
         scores_by_tiger: List[Dict] = []
 
@@ -140,8 +151,8 @@ class ReIdentificationEngine:
 
             # Penalize clear white-coat vs orange-coat mismatches only
             g_coats = self.gallery_coats.get(tiger_id, [])
-            for idx, (gs, gw) in enumerate(g_coats):
-                if (q_white and is_orange_coat(gw)) or (q_orange and is_white_coat(gs, gw)):
+            for idx, (go, gw) in enumerate(g_coats):
+                if (q_white and is_orange_coat(go)) or (q_orange and is_white_coat(go, gw)):
                     sims[idx] = sims[idx] * 0.75
 
             best_sim, best_idx = torch.max(sims, dim=0)
@@ -168,6 +179,7 @@ class ReIdentificationEngine:
                 "name": "Unknown Tiger",
                 "similarity_score": 0.0,
                 "is_known": False,
+                "coat_color": coat_label,
                 "reference_image": None,
                 "top_candidates": [],
             }
@@ -180,6 +192,7 @@ class ReIdentificationEngine:
             "name": top_match["name"] if is_known else "Unknown Tiger",
             "similarity_score": top_match["similarity_score"],
             "is_known": is_known,
+            "coat_color": coat_label,
             "reference_image": top_match["reference_image"],
             "top_candidates": scores_by_tiger[:top_k],
         }

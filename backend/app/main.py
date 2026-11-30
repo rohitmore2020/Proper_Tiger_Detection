@@ -92,6 +92,7 @@ class IdentificationResult(BaseModel):
     name: str
     similarity_score: float
     is_known: bool
+    coat_color: Optional[str] = None
     reference_image: Optional[str] = None
     top_candidates: List[Candidate] = []
 
@@ -334,6 +335,7 @@ async def detect_and_identify(file: UploadFile = File(...)):
             name=reid_res["name"],
             similarity_score=reid_res["similarity_score"],
             is_known=reid_res["is_known"],
+            coat_color=reid_res.get("coat_color"),
             reference_image=reid_res["reference_image"],
             top_candidates=[
                 Candidate(
