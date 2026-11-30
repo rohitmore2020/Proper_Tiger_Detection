@@ -1,13 +1,12 @@
 import json
+import pickle
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image
-import torch
-import torch.nn.functional as F
 
 from app.services.detector import get_detector
-from app.services.feature_extractor import extract_features, cosine_similarity
+from app.services.feature_extractor import extract_features
 
 
 def extract_coat_profile(image: Image.Image) -> Tuple[float, float]:
@@ -43,7 +42,6 @@ class ReIdentificationEngine:
     ):
         self.metadata_path = Path(metadata_path)
         if not self.metadata_path.exists():
-            # Support execution from backend/ root
             self.metadata_path = Path("../dataset/metadata.json")
 
         self.reference_dir = Path(reference_dir)
@@ -51,8 +49,8 @@ class ReIdentificationEngine:
             self.reference_dir = Path("../dataset/reference")
 
         self.similarity_threshold = similarity_threshold
-        self.cache_path = self.metadata_path.parent / "gallery_cache.pt"
-        self.gallery_embeddings: Dict[str, torch.Tensor] = {}
+        self.cache_path = self.metadata_path.parent / "gallery_cache.pkl"
+        self.gallery_embeddings: Dict[str, np.ndarray] = {}
         self.gallery_coats: Dict[str, List[Tuple[float, float]]] = {}
         self.gallery_img_names: Dict[str, List[str]] = {}
         self.gallery_flanks: Dict[str, List[str]] = {}
@@ -61,18 +59,19 @@ class ReIdentificationEngine:
 
     def _save_cache(self, detector_mode: str):
         """Persists gallery embeddings, coat profiles, and flanks to disk."""
-        torch.save(
-            {
-                "version": "v6_dinov2_small_mps_flank",
-                "detector_mode": detector_mode,
-                "identities": self.gallery_info,
-                "embeddings": {k: v.cpu() for k, v in self.gallery_embeddings.items()},
-                "coats": self.gallery_coats,
-                "img_names": self.gallery_img_names,
-                "flanks": self.gallery_flanks,
-            },
-            self.cache_path,
-        )
+        with open(self.cache_path, "wb") as f:
+            pickle.dump(
+                {
+                    "version": "v7_numpy_onnx",
+                    "detector_mode": detector_mode,
+                    "identities": self.gallery_info,
+                    "embeddings": self.gallery_embeddings,
+                    "coats": self.gallery_coats,
+                    "img_names": self.gallery_img_names,
+                    "flanks": self.gallery_flanks,
+                },
+                f,
+            )
 
     def _load_gallery(self):
         """Index gallery images (both cropped & full-frame) from metadata with disk cache."""
@@ -88,9 +87,10 @@ class ReIdentificationEngine:
 
         if self.cache_path.exists():
             try:
-                cached = torch.load(self.cache_path, map_location="cpu", weights_only=False)
+                with open(self.cache_path, "rb") as f:
+                    cached = pickle.load(f)
                 if (
-                    cached.get("version") == "v6_dinov2_small_mps_flank"
+                    cached.get("version") == "v7_numpy_onnx"
                     and cached.get("detector_mode") == detector_mode
                     and cached.get("identities") == self.gallery_info
                 ):
@@ -127,7 +127,7 @@ class ReIdentificationEngine:
                             flank_list.append(img_flank)
 
             if embeddings_list:
-                self.gallery_embeddings[tiger_id] = torch.stack(embeddings_list)
+                self.gallery_embeddings[tiger_id] = np.stack(embeddings_list, axis=0)
                 self.gallery_coats[tiger_id] = coat_list
                 self.gallery_img_names[tiger_id] = name_list
                 self.gallery_flanks[tiger_id] = flank_list
@@ -137,11 +137,8 @@ class ReIdentificationEngine:
     def identify(
         self, crop_image: Image.Image, top_k: int = 3, flank: Optional[str] = None
     ) -> Dict:
-        """Matches a tiger crop against the gallery embeddings.
-
-        Returns match decision, best identity, confidence score, and candidate ranks.
-        """
-        query_emb = extract_features(crop_image)  # [768]
+        """Matches a tiger crop against the gallery embeddings."""
+        query_emb = extract_features(crop_image)  # [384]
         q_orange_pct, q_white_pct = extract_coat_profile(crop_image)
         q_white = is_white_coat(q_orange_pct, q_white_pct)
         q_orange = is_orange_coat(q_orange_pct)
@@ -157,26 +154,25 @@ class ReIdentificationEngine:
         scores_by_tiger: List[Dict] = []
 
         for tiger_id, emb_matrix in self.gallery_embeddings.items():
-            sims = torch.mv(emb_matrix, query_emb).clone()  # [N_embs]
+            sims = (emb_matrix @ query_emb).copy()
 
-            # Penalize clear white-coat vs orange-coat mismatches only
             g_coats = self.gallery_coats.get(tiger_id, [])
             g_flanks = self.gallery_flanks.get(tiger_id, [])
             for idx, (go, gw) in enumerate(g_coats):
                 if (q_white and is_orange_coat(go)) or (q_orange and is_white_coat(go, gw)):
-                    sims[idx] = sims[idx] * 0.75
+                    sims[idx] *= 0.75
                 if q_flank in ("left", "right") and idx < len(g_flanks):
                     gf = g_flanks[idx]
                     if gf in ("left", "right") and gf != q_flank:
-                        sims[idx] = sims[idx] * 0.70
+                        sims[idx] *= 0.70
 
-            best_sim, best_idx = torch.max(sims, dim=0)
-            score = float(best_sim.item())
+            best_idx = int(np.argmax(sims))
+            score = float(sims[best_idx])
 
             ref_images = self.gallery_img_names.get(
                 tiger_id, self.gallery_info[tiger_id]["gallery_images"]
             )
-            best_ref_img = ref_images[best_idx.item()] if best_idx.item() < len(ref_images) else ref_images[0]
+            best_ref_img = ref_images[best_idx] if best_idx < len(ref_images) else ref_images[0]
 
             scores_by_tiger.append({
                 "tiger_id": tiger_id,
@@ -185,7 +181,6 @@ class ReIdentificationEngine:
                 "reference_image": best_ref_img,
             })
 
-        # Sort descending by similarity
         scores_by_tiger.sort(key=lambda x: x["similarity_score"], reverse=True)
 
         if not scores_by_tiger:
@@ -233,7 +228,7 @@ class ReIdentificationEngine:
 
         emb = extract_features(crop_image)
         coat = extract_coat_profile(crop_image)
-        self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
+        self.gallery_embeddings[tiger_id] = emb[None, :]
         self.gallery_coats[tiger_id] = [coat]
         self.gallery_img_names[tiger_id] = [ref_filename]
         self.gallery_flanks[tiger_id] = ["any"]
@@ -277,14 +272,14 @@ class ReIdentificationEngine:
         emb = extract_features(crop_image)
         coat = extract_coat_profile(crop_image)
         if tiger_id in self.gallery_embeddings:
-            self.gallery_embeddings[tiger_id] = torch.cat(
-                [self.gallery_embeddings[tiger_id], emb.unsqueeze(0)], dim=0
+            self.gallery_embeddings[tiger_id] = np.concatenate(
+                [self.gallery_embeddings[tiger_id], emb[None, :]], axis=0
             )
             self.gallery_coats.setdefault(tiger_id, []).append(coat)
             self.gallery_img_names.setdefault(tiger_id, []).append(ref_filename)
             self.gallery_flanks.setdefault(tiger_id, []).append("any")
         else:
-            self.gallery_embeddings[tiger_id] = emb.unsqueeze(0)
+            self.gallery_embeddings[tiger_id] = emb[None, :]
             self.gallery_coats[tiger_id] = [coat]
             self.gallery_img_names[tiger_id] = [ref_filename]
             self.gallery_flanks[tiger_id] = ["any"]
@@ -308,7 +303,6 @@ class ReIdentificationEngine:
         }
 
 
-# Global engine instance
 _engine_instance: Optional[ReIdentificationEngine] = None
 
 
