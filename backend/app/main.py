@@ -11,7 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 
-from app.db import init_db, insert_detection, get_history, get_detection_by_id
+from app.db import (
+    init_db,
+    insert_detection,
+    get_history,
+    get_detection_by_id,
+    update_detection_identity,
+)
 from app.services.detector import get_detector
 from app.services.reid_engine import get_reid_engine
 
@@ -154,10 +160,11 @@ class EnrollRequest(BaseModel):
     filename: str
     name: Optional[str] = None
     box: Optional[List[float]] = None
+    record_id: Optional[int] = None
 
 
 @app.post("/api/v1/gallery/enroll")
-def enroll_tiger(req: EnrollRequest):
+async def enroll_tiger(req: EnrollRequest):
     safe_name = Path(req.filename).name
     img_path = UPLOADS_DIR / safe_name
     if not img_path.exists():
@@ -172,7 +179,15 @@ def enroll_tiger(req: EnrollRequest):
                 crop = rgb.crop((int(x1), int(y1), int(x2), int(y2)))
 
     reid_engine = get_reid_engine()
-    return reid_engine.enroll_new_tiger(crop, name=req.name)
+    enrolled = reid_engine.enroll_new_tiger(crop, name=req.name)
+    if req.record_id is not None:
+        await update_detection_identity(
+            req.record_id,
+            enrolled["tiger_id"],
+            enrolled["name"],
+            enrolled["reference_image"],
+        )
+    return enrolled
 
 
 @app.post("/api/v1/images/validate")

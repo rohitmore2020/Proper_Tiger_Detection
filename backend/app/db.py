@@ -99,3 +99,20 @@ async def get_detection_by_id(record_id: int) -> Optional[Dict]:
         ) as cursor:
             row = await cursor.fetchone()
             return dict(row) if row else None
+
+
+async def update_detection_identity(
+    record_id: int, predicted_id: str, tiger_name: str, reference_image: str
+) -> None:
+    """Updates an existing detection row after enrolling a novel tiger."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            """
+            UPDATE detections
+            SET predicted_id = ?, tiger_name = ?, is_known = 1,
+                similarity_score = 1.0, reference_image = ?
+            WHERE id = ?
+            """,
+            (predicted_id, tiger_name, reference_image, record_id),
+        )
+        await db.commit()

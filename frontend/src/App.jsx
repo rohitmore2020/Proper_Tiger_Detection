@@ -35,6 +35,15 @@ export default function App() {
     }
   }, []);
 
+  const loadGallery = useCallback(async () => {
+    try {
+      const g = await fetchGallery();
+      setGallery(g);
+    } catch {
+      // Gallery failure handled via health/error state if backend is offline
+    }
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     async function init() {
@@ -43,9 +52,7 @@ export default function App() {
         if (mounted) {
           setApiOnline(true);
           loadHistory();
-          fetchGallery()
-            .then((g) => mounted && setGallery(g))
-            .catch(() => {});
+          loadGallery();
         }
       } catch {
         if (mounted) setApiOnline(false);
@@ -55,7 +62,7 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, [loadHistory]);
+  }, [loadHistory, loadGallery]);
 
   const handleFileSelect = (file) => {
     setSelectedFile(file);
@@ -119,9 +126,9 @@ export default function App() {
         filename: savedFilename,
         name: customName,
         box: analysis.detection?.detected ? analysis.detection.box : null,
+        record_id: analysis.id ?? null,
       });
-      const updatedGallery = await fetchGallery();
-      setGallery(updatedGallery);
+      await Promise.all([loadGallery(), loadHistory()]);
       setAnalysis((prev) =>
         prev
           ? {
@@ -167,7 +174,11 @@ export default function App() {
         <button
           type="button"
           className={`tab-btn ${activeTab === "gallery" ? "active" : ""}`}
-          onClick={() => setActiveTab("gallery")}
+          onClick={() => {
+            setActiveTab("gallery");
+            loadGallery();
+            loadHistory();
+          }}
         >
           Tigers Dashboard ({gallery.total_tigers})
         </button>
