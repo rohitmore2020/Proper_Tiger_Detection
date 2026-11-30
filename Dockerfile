@@ -2,6 +2,7 @@ FROM python:3.11-slim
 
 # System dependencies required by OpenCV / Ultralytics YOLO
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
     libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
@@ -16,9 +17,10 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir -r /app/backend/requirements.txt
 
-# Copy backend code and curated reference dataset
+# Copy backend code, curated reference dataset, and download tiger-only YOLO weights
 COPY backend /app/backend
 COPY dataset /app/dataset
+RUN curl -L -o /app/best_yolov8.pt "https://github.com/Gaurav0502/tiger-detection-using-enlightengan-and-yolo/raw/main/weights/best_yolov8.pt"
 
 RUN mkdir -p /app/backend/uploads && chown -R user:user /app
 
@@ -31,5 +33,5 @@ ENV HOME=/home/user \
 
 EXPOSE 7860
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
 
