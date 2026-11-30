@@ -189,9 +189,19 @@ async def detect_and_identify(file: UploadFile = File(...)):
     detector = get_detector()
     detected, bbox, det_conf, crop = detector.detect_and_crop(image)
 
-    # 2. Individual Re-Identification
+    # 2. Individual Re-Identification + Species Gate
     reid_engine = get_reid_engine()
     reid_res = reid_engine.identify(crop)
+
+    # Reject non-tiger animals/objects (e.g., dogs, cars, people) that COCO YOLO may box
+    if reid_res["similarity_score"] < 0.45:
+        detected = False
+        bbox = [0.0, 0.0, float(image.width), float(image.height)]
+        det_conf = 0.0
+        reid_res["matched_id"] = "No Tiger"
+        reid_res["name"] = "No Tiger Detected"
+        reid_res["is_known"] = False
+        reid_res["reference_image"] = None
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
 

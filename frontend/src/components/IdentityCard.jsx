@@ -26,6 +26,7 @@ export default function IdentityCard({ analysis, queryImageSrc }) {
 
   const scorePct = Math.min(100, Math.max(0, idRes.similarity_score * 100));
   const refUrl = getReferenceImageUrl(idRes.reference_image);
+  const isNoTiger = idRes.matched_id === "No Tiger";
 
   return (
     <section className="card">
@@ -38,19 +39,21 @@ export default function IdentityCard({ analysis, queryImageSrc }) {
           Re-Identification Result
         </h2>
         <span className={`badge ${idRes.is_known ? "known" : "unknown"}`}>
-          {idRes.is_known ? "Known Individual" : "Unknown Tiger"}
+          {idRes.is_known ? "Known Individual" : isNoTiger ? "Not a Tiger" : "Unknown Tiger"}
         </span>
       </div>
 
       <div className={`identity-hero ${idRes.is_known ? "known" : "unknown"}`}>
         <div>
           <h3 className="identity-id">
-            {idRes.is_known ? idRes.matched_id : "UNKNOWN TIGER"}
+            {idRes.is_known ? idRes.matched_id : isNoTiger ? "NO TIGER DETECTED" : "UNKNOWN TIGER"}
           </h3>
           <p className="identity-name">
             {idRes.is_known
               ? idRes.name
-              : `Below gallery threshold (τ = ${THRESHOLD.toFixed(2)})`}
+              : isNoTiger
+                ? "Image does not match tiger coat features (< 45%)"
+                : `Below gallery threshold (τ = ${THRESHOLD.toFixed(2)})`}
           </p>
         </div>
         <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700 }}>

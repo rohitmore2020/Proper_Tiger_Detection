@@ -5,9 +5,8 @@ from PIL import Image
 from ultralytics import YOLO
 
 
-# Quadruped / animal COCO classes where tigers appear in generic YOLO models
+# Quadruped / mammal COCO classes where tigers appear in generic YOLO models
 ANIMAL_CLASSES = {
-    14: "bird",
     15: "cat",
     16: "dog",
     17: "horse",
@@ -46,16 +45,11 @@ class TigerDetector:
                 cls_id = int(b.cls[0].item())
                 conf = float(b.conf[0].item())
 
-                # Prioritize large animal / predator classes
+                # Prioritize large animal / quadruped classes
                 if cls_id in ANIMAL_CLASSES:
                     if conf > best_conf:
                         best_conf = conf
                         best_box = b.xyxy[0].tolist()
-
-            # If no animal class hit but another object detected with high confidence
-            if best_box is None and len(boxes) > 0:
-                best_box = boxes[0].xyxy[0].tolist()
-                best_conf = float(boxes[0].conf[0].item())
 
         if best_box is not None:
             x1, y1, x2, y2 = best_box

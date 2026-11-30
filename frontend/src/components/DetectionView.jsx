@@ -103,7 +103,12 @@ export default function DetectionView({ imageSrc, analysis }) {
       {analysis && (
         <div className="detection-meta-row">
           <span className="meta-chip">
-            Status: {det?.detected ? "Tiger Detected" : "Fallback Full-Frame"}
+            Status:{" "}
+            {det?.detected
+              ? "Tiger Detected"
+              : analysis.identification?.matched_id === "No Tiger"
+                ? "No Tiger Detected"
+                : "Fallback Full-Frame"}
           </span>
           <span className="meta-chip">
             Det. Conf: {((det?.confidence || 0) * 100).toFixed(1)}%
