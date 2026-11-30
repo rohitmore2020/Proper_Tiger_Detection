@@ -53,3 +53,11 @@ export async function fetchHistory(limit = 50, offset = 0) {
   return response.json();
 }
 
+export async function fetchGallery() {
+  const response = await fetch(`${API_BASE_URL}/api/v1/gallery`);
+  if (!response.ok) {
+    throw new Error("Failed to load tiger gallery");
+  }
+  return response.json();
+}
+

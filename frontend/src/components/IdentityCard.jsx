@@ -52,7 +52,7 @@ export default function IdentityCard({ analysis, queryImageSrc }) {
             {idRes.is_known
               ? idRes.name
               : isNoTiger
-                ? "Image does not match tiger coat features (< 45%)"
+                ? "Image does not match tiger coat features (< 55%)"
                 : `Below gallery threshold (τ = ${THRESHOLD.toFixed(2)})`}
           </p>
         </div>

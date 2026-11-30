@@ -4,19 +4,23 @@ import ImageUploader from "./components/ImageUploader";
 import DetectionView from "./components/DetectionView";
 import IdentityCard from "./components/IdentityCard";
 import HistoryTable from "./components/HistoryTable";
+import GalleryView from "./components/GalleryView";
 import {
   checkHealth,
   detectAndIdentify,
+  fetchGallery,
   fetchHistory,
   getUploadImageUrl,
 } from "./services/api";
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("scanner");
   const [apiOnline, setApiOnline] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [history, setHistory] = useState([]);
+  const [gallery, setGallery] = useState({ total_tigers: 0, total_reference_images: 0, tigers: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -37,6 +41,9 @@ export default function App() {
         if (mounted) {
           setApiOnline(true);
           loadHistory();
+          fetchGallery()
+            .then((g) => mounted && setGallery(g))
+            .catch(() => {});
         }
       } catch {
         if (mounted) setApiOnline(false);
@@ -112,6 +119,23 @@ export default function App() {
         knownCount={knownCount}
       />
 
+      <nav className="tab-bar" aria-label="Dashboard sections">
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "scanner" ? "active" : ""}`}
+          onClick={() => setActiveTab("scanner")}
+        >
+          Scanner &amp; Detection
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "gallery" ? "active" : ""}`}
+          onClick={() => setActiveTab("gallery")}
+        >
+          Tigers Dashboard ({gallery.total_tigers})
+        </button>
+      </nav>
+
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
@@ -125,27 +149,33 @@ export default function App() {
         </div>
       )}
 
-      <div className="main-grid">
-        <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-          <ImageUploader
-            selectedFile={selectedFile}
-            onFileSelect={handleFileSelect}
-            onAnalyze={handleAnalyze}
-            loading={loading}
-            onValidationError={setError}
+      {activeTab === "gallery" ? (
+        <GalleryView gallery={gallery} history={history} />
+      ) : (
+        <>
+          <div className="main-grid">
+            <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+              <ImageUploader
+                selectedFile={selectedFile}
+                onFileSelect={handleFileSelect}
+                onAnalyze={handleAnalyze}
+                loading={loading}
+                onValidationError={setError}
+              />
+              <DetectionView imageSrc={activeImageSrc} analysis={analysis} />
+            </div>
+
+            <IdentityCard analysis={analysis} queryImageSrc={activeImageSrc} />
+          </div>
+
+          <HistoryTable
+            records={history}
+            selectedId={analysis?.id}
+            onSelectRecord={handleSelectHistory}
+            onRefresh={loadHistory}
           />
-          <DetectionView imageSrc={activeImageSrc} analysis={analysis} />
-        </div>
-
-        <IdentityCard analysis={analysis} queryImageSrc={activeImageSrc} />
-      </div>
-
-      <HistoryTable
-        records={history}
-        selectedId={analysis?.id}
-        onSelectRecord={handleSelectHistory}
-        onRefresh={loadHistory}
-      />
+        </>
+      )}
     </div>
   );
 }

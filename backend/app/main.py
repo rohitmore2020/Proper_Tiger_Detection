@@ -128,6 +128,28 @@ async def fetch_detection_record(record_id: int):
     return record
 
 
+@app.get("/api/v1/gallery")
+def fetch_gallery():
+    reid_engine = get_reid_engine()
+    tigers = []
+    total_images = 0
+    for tiger_id, info in reid_engine.gallery_info.items():
+        imgs = info.get("gallery_images", [])
+        total_images += len(imgs)
+        tigers.append({
+            "tiger_id": tiger_id,
+            "name": info.get("name", tiger_id),
+            "sample_reference": info.get("sample_reference") or (imgs[0] if imgs else None),
+            "gallery_images": imgs,
+            "image_count": len(imgs),
+        })
+    return {
+        "total_tigers": len(tigers),
+        "total_reference_images": total_images,
+        "tigers": tigers,
+    }
+
+
 @app.post("/api/v1/images/validate")
 async def validate_image(file: UploadFile = File(...)):
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -194,7 +216,7 @@ async def detect_and_identify(file: UploadFile = File(...)):
     reid_res = reid_engine.identify(crop)
 
     # Reject non-tiger animals/objects (e.g., dogs, cars, people) that COCO YOLO may box
-    if reid_res["similarity_score"] < 0.45:
+    if reid_res["similarity_score"] < 0.55:
         detected = False
         bbox = [0.0, 0.0, float(image.width), float(image.height)]
         det_conf = 0.0
